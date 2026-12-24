@@ -81,6 +81,22 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://forestholding.gr/deals.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://forestholding.gr/deals.html"/>
+    <xhtml:link rel="alternate" hreflang="el" href="https://forestholding.gr/el/deals.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://forestholding.gr/deals.html"/>
+    <lastmod>2026-12-24</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://forestholding.gr/el/deals.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://forestholding.gr/deals.html"/>
+    <xhtml:link rel="alternate" hreflang="el" href="https://forestholding.gr/el/deals.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://forestholding.gr/deals.html"/>
+    <lastmod>2026-12-24</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://forestholding.gr/privacy.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://forestholding.gr/privacy.html"/>
     <xhtml:link rel="alternate" hreflang="el" href="https://forestholding.gr/el/privacy.html"/>
