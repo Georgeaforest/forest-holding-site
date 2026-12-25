@@ -9,6 +9,7 @@
 
 Το staging ή το live το καθορίζει το **Host**, όχι κάποια μεταβλητή (`deploy/nginx.conf`):
 - `forestholding.gr`: κανονικά, με το `robots.txt` του repo και χωρίς `X-Robots-Tag`.
+- `www.forestholding.gr`: μόνο 301 στο apex, κι αυτό χωρίς `X-Robots-Tag`.
 - οποιοδήποτε άλλο host: `X-Robots-Tag: noindex, nofollow` σε κάθε απάντηση και `robots.txt` = `Disallow: /`.
 
 Έτσι καμία ξεχασμένη ρύθμιση δεν μπορεί να βάλει noindex στο live.
@@ -33,72 +34,43 @@
 5. **Advanced → Auto Deploy: off**. Τα deploy γίνονται μόνο με API από τον Admin.
 6. **Μη** πατήσεις Deploy. Στείλε στον Admin το uuid από τη διεύθυνση της σελίδας (`…/application/<uuid>`) και το deploy το κάνει εκείνος.
 
-## STAGING: DNS (papaki), αγγίζει μόνο το staging
+## Κατάσταση (25/12/2026): ΜΕΤΑΦΕΡΘΗΚΕ
 
-Νέα εγγραφή: `staging` · τύπος **A** · τιμή `2.31.42.62` · TTL 300.
+Οι NS είναι πλέον Cloudflare (`lady` / `yoxall.ns.cloudflare.com`). Apex, www και staging είναι **Proxied** προς το
+personal-01 (SSL Full (strict), πιστοποιητικό Origin στον Traefik). Live από το `main`, staging από το `staging`.
 
-Τίποτα άλλο δεν αλλάζει. Μόλις απαντήσει το DNS, ο Traefik παίρνει πιστοποιητικό Let's Encrypt (HTTP-01) μόνος του.
-
-Έλεγχος:
-- `dig +short staging.forestholding.gr` → `2.31.42.62`
-- `curl -sI https://staging.forestholding.gr/`: 200, `X-Robots-Tag: noindex, nofollow`, πιστοποιητικό Let's Encrypt.
-- `curl -s https://staging.forestholding.gr/robots.txt` → `Disallow: /`
-- `curl -sI http://staging.forestholding.gr/` → 301 προς https.
-
-## LIVE: μετάβαση (μόνο με πράσινο φως)
-
-### Εγγραφές DNS σήμερα (dns1/dns2.papaki.gr, 24/12/2026)
+Εγγραφές όπως τις δίνει το `dig @lady.ns.cloudflare.com` στις 25/12/2026 (TTL 300):
 
 ```
-forestholding.gr.            3600 IN A     185.199.108.153
-forestholding.gr.            3600 IN A     185.199.109.153
-forestholding.gr.            3600 IN A     185.199.110.153
-forestholding.gr.            3600 IN A     185.199.111.153
-www.forestholding.gr.        3600 IN CNAME georgeaforest.github.io.
-forestholding.gr.            3600 IN MX    1 smtp.google.com.
-forestholding.gr.            3600 IN TXT   "v=spf1 include:_spf.google.com ~all"
-forestholding.gr.            3600 IN TXT   "google-site-verification=…" (+ openai-, anthropic-domain-verification)
-google._domainkey.forestholding.gr. 3600 IN TXT "v=DKIM1;k=rsa;p=…"
-invoiceflow.forestholding.gr. 3600 IN A    2.31.42.62
-my.forestholding.gr.         3600 IN A     2.31.42.62
-NS dns1.papaki.gr, dns2.papaki.gr · χωρίς AAAA, CAA, _dmarc
+forestholding.gr / www / staging / my / invoiceflow / coolify
+                         A    104.21.50.82, 172.67.159.124   (proxied, + AAAA του Cloudflare)
+forestholding.gr.        MX   1 smtp.google.com.
+forestholding.gr.        TXT  "v=spf1 include:_spf.google.com ~all" (+ google-site-, openai-, anthropic-domain-verification)
+google._domainkey        TXT  "v=DKIM1;k=rsa;p=…"
 ```
 
-**Αλλάζουν ΜΟΝΟ** το apex A και το www. Δεν αγγίζονται τα MX, SPF/TXT, DKIM, invoiceflow και my.
+Από το Mac, μέτρα με `dig @lady.ns.cloudflare.com <όνομα>` και `curl --resolve <host>:443:104.21.50.82 …`, όχι με το
+σκέτο όνομα. Η τοπική μνήμη DNS κράτησε για ώρες τις παλιές τιμές (www/staging → 2.31.42.62).
 
-### Βήματα
+Κανόνας WAF στο Cloudflare: μπλοκάρει bots (UA με bot/crawl/spider/gpt) σε όλα τα υποδομένια εκτός από το
+apex και το www. Άρα το staging δίνει 403 σε τέτοια εργαλεία. Αυτό είναι σωστό.
 
-0. Πριν από όλα: merge `staging` → `main` (fast-forward), ώστε το main να έχει το `Dockerfile`. Χτίζεται η εφαρμογή `forest-site` και γίνεται deploy από τον Admin.
-   Δοκιμή πριν το DNS, με `-k` γιατί μέχρι τη μετάβαση ο Traefik δείχνει το δικό του προσωρινό πιστοποιητικό:
-   `curl -k --resolve forestholding.gr:443:2.31.42.62 -sI https://forestholding.gr/`
-   `curl -k --resolve www.forestholding.gr:443:2.31.42.62 -sI https://www.forestholding.gr/el/` → 301 στο apex.
-   Live δεν πρέπει να έχει `X-Robots-Tag`.
-1. **≥1 ώρα πριν:** TTL του apex A και του www από 3600 σε **300**. Δεν αλλάζει τιμή, άρα ο κίνδυνος είναι μηδενικός.
-2. **Μετάβαση:**
-   - σβήνονται οι 4 A του apex και μπαίνει `A 2.31.42.62` (TTL 300)
-   - www: `CNAME georgeaforest.github.io.` → `A 2.31.42.62` (TTL 300)
-3. **Επαλήθευση (≤5΄):**
-   - `dig @dns1.papaki.gr forestholding.gr A` και `dig @1.1.1.1 …`
-   - ο ίδιος πίνακας curl με το Pages: status, Location, Content-Type, Cache-Control, gzip
-   - πιστοποιητικό Let's Encrypt (`openssl s_client -connect forestholding.gr:443 -servername forestholding.gr`)
-   - το www κάνει 301
-   - το MX/TXT/DKIM δίνουν την ίδια έξοδο με πριν (diff)
-   Για 1–2 λεπτά μέχρι να βγει το πιστοποιητικό, ο browser μπορεί να δείξει προειδοποίηση.
-4. Το GitHub Pages **μένει ενεργό** (ρύθμιση custom domain + αρχείο `CNAME`) μέχρι να σταθεροποιηθεί.
+Το GitHub Pages μένει ρυθμισμένο (custom domain + αρχείο `CNAME`) μέχρι να σταθεροποιηθεί, ως εφεδρεία.
 
-### ΕΠΙΣΤΡΟΦΗ (≤5΄ χάρη στο TTL 300)
+### ΕΠΙΣΤΡΟΦΗ στο GitHub Pages (Cloudflare → DNS, ≤5΄)
 
-Στο papaki επαναφέρονται αυτούσιες οι εγγραφές:
-
-```
-forestholding.gr.      A     185.199.108.153
-forestholding.gr.      A     185.199.109.153
-forestholding.gr.      A     185.199.110.153
-forestholding.gr.      A     185.199.111.153
-www.forestholding.gr.  CNAME georgeaforest.github.io.
-```
-
-Το Pages δεν έχει πειραχτεί, οπότε σερβίρει αμέσως. Το HSTS (1 έτος, χωρίς includeSubDomains) δεν εμποδίζει την επιστροφή, γιατί και το Pages είναι σε https.
+1. Apex: οι εγγραφές A γίνονται αυτές, **DNS only** (γκρι σύννεφο), TTL Auto/300:
+   `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
+2. www: `CNAME georgeaforest.github.io` (**DNS only**).
+   Με DNS only φεύγουν και οι AAAA του Cloudflare, όπως πριν (το Pages δεν είχε AAAA).
+3. Ο κανόνας WAF μπορεί να μείνει όπως είναι: δεν αφορά apex/www, και σε DNS only δεν εφαρμόζεται ούτως ή άλλως.
+4. Δεν αγγίζονται MX, TXT, DKIM, my, invoiceflow, coolify, staging.
+5. Επαλήθευση:
+   - `dig @lady.ns.cloudflare.com forestholding.gr A` → 185.199.x.153
+   - `curl -sI https://forestholding.gr/` → `server: GitHub.com`
+   - www → 301
+   Το Pages δεν έχει πειραχτεί, οπότε σερβίρει αμέσως με το δικό του πιστοποιητικό. Το HSTS (1 έτος, χωρίς
+   includeSubDomains) δεν εμποδίζει, γιατί και το Pages είναι σε https.
 
 ## Ροή αλλαγών μετά
 
